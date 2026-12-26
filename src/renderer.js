@@ -9,6 +9,7 @@ import {
   worldToCamera,
 } from './math3d.js';
 import { MESHES } from './meshes.js';
+import { FLIGHT, SEEKER } from './game.js';
 
 export class VectorRenderer {
   constructor(canvas) {
@@ -19,6 +20,7 @@ export class VectorRenderer {
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.fov = 72; // degrees
     this.focal = 600;
+    this.baseFocal = 600;
     this.nearZ = 1.4;
     this.resize();
   }
@@ -29,7 +31,8 @@ export class VectorRenderer {
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.canvas.width = Math.floor(this.width * this.dpr);
     this.canvas.height = Math.floor(this.height * this.dpr);
-    this.focal = (Math.min(this.width, this.height) * 0.5) / Math.tan((this.fov * Math.PI) / 360);
+    this.baseFocal = (Math.min(this.width, this.height) * 0.5) / Math.tan((this.fov * Math.PI) / 360);
+    this.focal = this.baseFocal;
   }
 
   projectPoint(camPt) {
@@ -168,12 +171,15 @@ export class VectorRenderer {
       );
     }
 
+    // Field of view stretches with forward speed and tightens in reverse, so thrust is felt
+    this.focal = this.baseFocal * (1 - 0.14 * clamp(player.speed / FLIGHT.boostForward, -0.4, 1));
+
     this._beginVectorBatch();
 
     // 1. 3D Wrapping Starfield with velocity streaks
     this._renderStars(game, camPos, cameraBasis);
 
-    // 2. Distant Sector Grid Reference (subtle floating vector beacon rings or faint horizon ticks)
+    // 2. Corridor floor grid
     this._renderSpaceMarkers(game, camPos, cameraBasis);
 
     // 3. Enemies (Retro UFOs)
@@ -188,7 +194,7 @@ export class VectorRenderer {
       this._drawMesh(mesh, ufo.pos, ufo.basis, ufo.scale, camPos, cameraBasis, hitCol, 1, 1.5, 1900);
     }
 
-    // 4. Alien Starbase Boss
+    // 4. Killer Station Boss
     if (game.boss && game.boss.alive) {
       this._renderBoss(game.boss, camPos, cameraBasis, game.time);
     }
@@ -234,7 +240,7 @@ export class VectorRenderer {
         cameraBasis,
         bolt.color,
         1,
-        bolt.fromPlayer ? 2.2 : 2.0,
+        bolt.heavy ? 6 : bolt.fromPlayer ? 2.2 : 2.6,
         1800
       );
     }
@@ -270,7 +276,7 @@ export class VectorRenderer {
     }
 
     // 9. Hero Starship (visible in 3rd-person chase view, plus title flyby)
-    if (game.cameraMode === 'third' || game.state === 'TITLE') {
+    if (game.state === 'TITLE' || (game.cameraMode === 'third' && player.alive)) {
       this._renderHeroShip(game, camPos, cameraBasis);
     }
 
@@ -282,6 +288,7 @@ export class VectorRenderer {
         this._renderCockpitFrame(game);
       }
       this._renderShieldImpactOverlay(game);
+      this._renderCracks(game);
       this._renderTargetingAndCrosshair(game, camPos, cameraBasis);
       this._renderOffscreenIndicators(game, camPos, cameraBasis);
       this._renderRadar(game);
@@ -290,7 +297,7 @@ export class VectorRenderer {
   }
 
   _renderStars(game, camPos, camBasis) {
-    const speedRatio = clamp(game.player.speed / 240, 0.08, 1.3);
+    const speedRatio = clamp(Math.abs(game.player.speed) / 130, 0.05, 1.3);
     const streakLen = 1.6 + speedRatio * (game.player.boosting ? 22 : 9.5);
     const velDir = game.player.basis.forward;
 
@@ -317,16 +324,28 @@ export class VectorRenderer {
     }
   }
 
+  // Faint grid along the corridor floor: shows speed, direction of travel and height
   _renderSpaceMarkers(game, camPos, camBasis) {
-    // Faint retro 3D coordinate beacons around the sector arena perimeter so free-flight speed & turning feel tactile
-    const r = 680;
-    const segs = 12;
-    for (let i = 0; i < segs; i++) {
-      const a1 = (i / segs) * Math.PI * 2;
-      const a2 = ((i + 0.28) / segs) * Math.PI * 2;
-      const p1 = { x: Math.cos(a1) * r, y: -120, z: Math.sin(a1) * r };
-      const p2 = { x: Math.cos(a2) * r, y: -120, z: Math.sin(a2) * r };
-      this._drawSegment3D(p1, p2, camPos, camBasis, '#1b6d88', 0.28, 1.1, 2200);
+    const cell = 90;
+    const n = 6;
+    const y = -FLIGHT.altitudeLimit - 40;
+    const ox = Math.round(camPos.x / cell) * cell;
+    const oz = Math.round(camPos.z / cell) * cell;
+    for (let i = -n; i <= n; i++) {
+      for (let k = -n; k < n; k++) {
+        const fade = 0.34 * (1 - Math.hypot(i, k + 0.5) / (n + 1.5));
+        if (fade < 0.08) continue;
+        const a = i * cell;
+        const b = k * cell;
+        this._drawSegment3D(
+          { x: ox + a, y, z: oz + b }, { x: ox + a, y, z: oz + b + cell },
+          camPos, camBasis, '#1b6d88', fade, 1.1, 2200
+        );
+        this._drawSegment3D(
+          { x: ox + b, y, z: oz + a }, { x: ox + b + cell, y, z: oz + a },
+          camPos, camBasis, '#1b6d88', fade, 1.1, 2200
+        );
+      }
     }
   }
 
@@ -363,6 +382,18 @@ export class VectorRenderer {
       );
     }
 
+    // Main cannon charge: rings collapsing into the core
+    if (boss.cannonCharge > 0) {
+      for (let i = 0; i < 3; i++) {
+        const radius = 24 + ((boss.cannonCharge * 1.2 + i / 3) % 1) * 60;
+        this._renderShockwave(
+          { pos: boss.pos, basis: camBasis, radius, color: '#ffbe3b', life: 1, maxLife: 1 },
+          camPos,
+          camBasis
+        );
+      }
+    }
+
     // Subsystems (4 Shield Generators + 4 Laser Turrets)
     for (const part of boss.parts) {
       if (!part.alive) continue;
@@ -377,13 +408,18 @@ export class VectorRenderer {
     this._drawMesh(MESHES.HERO_SHIP, p.pos, p.basis, 1.0, camPos, camBasis, null, 1, 1.55, 1200);
 
     // Dynamic twin vector thruster plumes
-    const thrustLen = 1.6 + p.throttle * 4.2 + (p.boosting ? 5.2 : 0) + Math.random() * 1.2;
+    const power = Math.abs(p.speed) / FLIGHT.maxForward;
+    const thrustLen = 1.2 + power * 4.2 + (p.boosting ? 4 : 0) + Math.random() * 1.2;
     const plumeColor = p.boosting ? '#38f2ff' : '#ffbe3b';
-    for (const side of [-0.65, 0.65]) {
-      const baseL = localToWorld({ x: side - 0.35, y: 0, z: -3.1 }, p.pos, p.basis, 1);
-      const baseR = localToWorld({ x: side + 0.35, y: 0, z: -3.1 }, p.pos, p.basis, 1);
-      const baseU = localToWorld({ x: side, y: 0.35, z: -3.1 }, p.pos, p.basis, 1);
-      const tip = localToWorld({ x: side, y: 0, z: -3.1 - thrustLen }, p.pos, p.basis, 1);
+    // Reverse fires retro jets forward from beside the nose
+    const dir = p.speed < -0.5 ? 1 : -1;
+    const z = dir > 0 ? 1.6 : -3.1;
+    const spread = dir > 0 ? 1.5 : 0.65;
+    for (const side of [-spread, spread]) {
+      const baseL = localToWorld({ x: side - 0.35, y: 0, z }, p.pos, p.basis, 1);
+      const baseR = localToWorld({ x: side + 0.35, y: 0, z }, p.pos, p.basis, 1);
+      const baseU = localToWorld({ x: side, y: 0.35, z }, p.pos, p.basis, 1);
+      const tip = localToWorld({ x: side, y: 0, z: z + dir * thrustLen }, p.pos, p.basis, 1);
       this._drawSegment3D(baseL, tip, camPos, camBasis, plumeColor, 0.9, 1.6, 1200);
       this._drawSegment3D(baseR, tip, camPos, camBasis, plumeColor, 0.9, 1.6, 1200);
       this._drawSegment3D(baseU, tip, camPos, camBasis, '#ffffff', 0.65, 1.2, 1200);
@@ -468,6 +504,47 @@ export class VectorRenderer {
     ctx.restore();
   }
 
+  // Fractured glass, built up by every hit this level
+  _renderCracks(game) {
+    if (!game.cracks.length) return;
+    const ctx = this.ctx;
+    const unit = Math.min(this.width, this.height);
+    const old = new Path2D();
+    const fresh = new Path2D();
+    for (const crack of game.cracks) {
+      const path = game.time - crack.time < 0.35 ? fresh : old;
+      const cx = this.width * 0.5 * (1 + crack.x);
+      const cy = this.height * 0.5 * (1 + crack.y);
+      for (const arm of crack.arms) {
+        arm.forEach((pt, i) => {
+          const x = cx + pt.x * unit;
+          const y = cy + pt.y * unit;
+          if (i === 0) path.moveTo(x, y);
+          else path.lineTo(x, y);
+        });
+      }
+    }
+    ctx.save();
+    ctx.lineJoin = 'bevel';
+    // Dark refraction edge, soft glow, then a bright hairline
+    ctx.save();
+    ctx.translate(1.6, 1.6);
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)';
+    ctx.lineWidth = 2.2;
+    ctx.stroke(old);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(158, 238, 255, 0.13)';
+    ctx.lineWidth = 5;
+    ctx.stroke(old);
+    ctx.strokeStyle = 'rgba(226, 250, 255, 0.58)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke(old);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.6;
+    ctx.stroke(fresh);
+    ctx.restore();
+  }
+
   _renderShieldImpactOverlay(game) {
     const p = game.player;
     const ctx = this.ctx;
@@ -487,8 +564,8 @@ export class VectorRenderer {
       ctx.fillRect(0, 0, this.width, this.height);
     }
 
-    // Critical shield pulse vignette
-    if (p.shields <= 25 && game.state === 'PLAYING') {
+    // Critical hull pulse vignette
+    if (p.hull <= 30 && game.state === 'PLAYING') {
       const pulse = 0.08 + 0.12 * Math.abs(Math.sin(game.time * 7));
       ctx.strokeStyle = `rgba(255, 56, 92, ${pulse * 2.4})`;
       ctx.lineWidth = 4;
@@ -510,21 +587,21 @@ export class VectorRenderer {
 
     ctx.save();
 
-    // 2. Missile Seeker Cone Circle (generous ~38 deg missile lock zone around crosshairs)
-    const seekerRadius = Math.min(this.width, this.height) * 0.26;
+    // 2. Missile seeker ring, drawn at the true acquisition angle
+    const seekerRadius = this.focal * Math.tan(SEEKER.acquireAngle);
     ctx.strokeStyle = game.missileLock.locked
-      ? 'rgba(255, 56, 92, 0.52)'
+      ? 'rgba(255, 56, 92, 0.3)'
       : game.missileLock.target
-        ? 'rgba(255, 190, 59, 0.42)'
+        ? 'rgba(255, 190, 59, 0.24)'
         : 'rgba(56, 242, 255, 0.18)';
-    ctx.lineWidth = game.missileLock.locked ? 1.8 : 1.2;
+    ctx.lineWidth = 1.2;
     ctx.setLineDash([7, 7]);
     ctx.beginPath();
     ctx.arc(ax, ay, seekerRadius, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Radial lock-on progress arc on seeker ring
+    // Lock-on progress arc around the crosshair
     if (game.missileLock.target && game.missileLock.progress > 0.02) {
       ctx.strokeStyle = game.missileLock.locked ? '#ff385c' : '#ffbe3b';
       ctx.lineWidth = 2.6;
@@ -532,7 +609,7 @@ export class VectorRenderer {
       ctx.arc(
         ax,
         ay,
-        seekerRadius + 5,
+        46,
         -Math.PI * 0.5,
         -Math.PI * 0.5 + Math.PI * 2 * clamp(game.missileLock.progress, 0, 1)
       );
@@ -547,7 +624,7 @@ export class VectorRenderer {
           ? `MISSILE LOCKED — FIRE [${fireHint}]`
           : `ACQUIRING MISSILE LOCK ${Math.round(game.missileLock.progress * 100)}%`,
         ax,
-        ay + seekerRadius + 22
+        ay + 68
       );
     }
 
@@ -562,6 +639,18 @@ export class VectorRenderer {
       ctx.strokeStyle = 'rgba(255, 56, 92, 0.42)';
       ctx.lineWidth = 1.1;
       ctx.strokeRect(uProj.x - sz, uProj.y - sz, sz * 2, sz * 2);
+    }
+
+    // 2c. Wind-up warning: a ring closes on any alien about to fire
+    for (const ufo of game.enemies) {
+      if (!(ufo.charge > 0)) continue;
+      const uProj = this.projectPoint(worldToCamera(ufo.pos, camPos, camBasis));
+      if (!uProj) continue;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(uProj.x, uProj.y, 8 + ufo.charge * 45, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     // 3. Laser Crosshairs
@@ -724,7 +813,7 @@ export class VectorRenderer {
       items.push({ pos: ufo.pos, color: '#ff385c', label: null, priority: 1 });
     }
     if (game.boss && game.boss.alive) {
-      items.push({ pos: game.boss.pos, color: '#ff47e0', label: 'STARBASE', priority: 3 });
+      items.push({ pos: game.boss.pos, color: '#ff47e0', label: 'STATION', priority: 3 });
     }
     for (const drone of game.drones) {
       items.push({ pos: drone.pos, color: '#4dff91', label: 'DRONE', priority: 2 });
@@ -887,11 +976,11 @@ export class VectorRenderer {
 
     ctx.save();
 
-    // --- TOP LEFT: SCORE & SECTOR ---
+    // --- TOP LEFT: SCORE & LEVEL ---
     ctx.textAlign = 'left';
     ctx.font = '700 12px Consolas, monospace';
     ctx.fillStyle = '#38f2ff';
-    ctx.fillText(`SECTOR ${String(game.sector).padStart(2, '0')}  //  ${game.waveTitle}`, 24, 30);
+    ctx.fillText(`LEVEL ${String(game.level).padStart(2, '0')}  //  ${game.phaseTitle}`, 24, 30);
 
     ctx.font = '700 22px Consolas, monospace';
     ctx.fillStyle = '#ffbe3b';
@@ -912,14 +1001,14 @@ export class VectorRenderer {
     ctx.font = '700 14px Consolas, monospace';
     ctx.fillStyle = hostiles > 0 ? '#ff385c' : '#4dff91';
     ctx.fillText(
-      game.boss && game.boss.alive
-        ? `BOSS ACTIVE  //  ESCORT UFOS: ${game.enemies.length}`
-        : `HOSTILE UFOS: ${game.enemies.length}`,
+      game.phase === 'FLEET'
+        ? `ALIENS DESTROYED: ${game.levelKills} / ${game.config.quota}`
+        : `FLEET DESTROYED  //  ESCORTS: ${game.enemies.length}`,
       w - 24,
       52
     );
 
-    // --- TOP CENTER: ALIEN STARBASE BOSS BAR ---
+    // --- TOP CENTER: KILLER STATION BOSS BAR ---
     if (game.boss && game.boss.alive) {
       const boss = game.boss;
       const bw = Math.min(440, w * 0.44);
@@ -929,7 +1018,7 @@ export class VectorRenderer {
       ctx.textAlign = 'center';
       ctx.font = '700 13px Consolas, monospace';
       ctx.fillStyle = '#ff47e0';
-      ctx.fillText('ALIEN STARBASE', w * 0.5, by);
+      ctx.fillText('KILLER STATION', w * 0.5, by);
 
       const coreRatio = clamp(boss.coreHp / boss.coreMaxHp, 0, 1);
       ctx.strokeStyle = boss.activeGenerators > 0 ? '#38f2ff' : '#ff385c';
@@ -966,6 +1055,16 @@ export class VectorRenderer {
     ctx.fillStyle = shCol;
     ctx.fillText(`SHIELDS  ${Math.ceil(p.shields)}%`, shX, shY - 8);
 
+    // Hull integrity: at zero the ship is lost
+    const hullCol = p.hull > 60 ? '#38f2ff' : p.hull > 30 ? '#ffbe3b' : '#ff385c';
+    const hullY = shY - 44;
+    ctx.fillStyle = hullCol;
+    ctx.fillText(`HULL  ${Math.ceil(p.hull)}%`, shX, hullY - 7);
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(shX - 3, hullY - 1, shW + 6, 12);
+    ctx.fillRect(shX, hullY + 2, shW * clamp(p.hull / p.maxHull, 0, 1), 6);
+
     // Segmented retro bar (20 segments)
     const segCount = 20;
     const segW = (shW - (segCount - 1) * 3) / segCount;
@@ -996,10 +1095,10 @@ export class VectorRenderer {
     ctx.fillStyle = droneReady ? '#4dff91' : '#ffbe3b';
     ctx.fillRect(shX + 1, drY + 7, (shW - 2) * droneProg, 5);
 
-    if (p.shields <= 25) {
+    if (p.shields <= 25 || p.hull <= 30) {
       ctx.font = '700 11px Consolas, monospace';
       ctx.fillStyle = Math.sin(game.time * 14) > 0 ? '#ff385c' : '#ffbe3b';
-      ctx.fillText(`! LOW SHIELDS — PRESS [${droneKey}] FOR REPAIR DRONE !`, shX, drY + 28);
+      ctx.fillText(`! CRITICAL DAMAGE — PRESS [${droneKey}] FOR REPAIR DRONE !`, shX, drY + 28);
     } else if (game.drones.length > 0) {
       ctx.font = '700 11px Consolas, monospace';
       ctx.fillStyle = '#4dff91';
@@ -1013,22 +1112,26 @@ export class VectorRenderer {
 
     ctx.textAlign = 'right';
     ctx.font = '700 12px Consolas, monospace';
-    ctx.fillStyle = p.boosting ? '#38f2ff' : '#d9faff';
-    const speedKts = Math.round(p.speed * 4);
-    const thrPct = Math.round(p.throttle * 100);
-    ctx.fillText(
-      `${p.boosting ? 'AFTERBURNER  ' : `SPEED [W/S ${thrPct}%]  `}${speedKts} KTS`,
-      rX,
-      spY - 8
-    );
+    const reversing = p.speed < -0.5;
+    const thrustCol = p.boosting ? '#38f2ff' : reversing ? '#ff47e0' : '#ffbe3b';
+    const mode = p.boosting ? 'AFTERBURNER' : reversing ? 'REVERSE' : p.speed > 0.5 ? 'FORWARD' : 'ALL STOP';
+    ctx.fillStyle = Math.abs(p.speed) > 0.5 ? thrustCol : '#d9faff';
+    ctx.fillText(`${mode}  ${Math.round(Math.abs(p.speed) * 4)} KTS`, rX, spY - 8);
 
-    // Throttle / speed gauge
+    // Thrust gauge: reverse fills left of the zero mark, forward fills right
     ctx.strokeStyle = 'rgba(56, 242, 255, 0.45)';
     ctx.lineWidth = 1.2;
     ctx.strokeRect(rX - spW, spY, spW, 10);
-    const spdNorm = clamp(p.speed / p.boostSpeed, 0, 1);
-    ctx.fillStyle = p.boosting ? '#38f2ff' : '#ffbe3b';
-    ctx.fillRect(rX - spW + 2, spY + 2, (spW - 4) * spdNorm, 6);
+    const span = FLIGHT.boostForward + FLIGHT.boostReverse;
+    const toX = (speed) => rX - spW + (spW * (speed + FLIGHT.boostReverse)) / span;
+    const zeroX = toX(0);
+    ctx.fillStyle = thrustCol;
+    ctx.fillRect(Math.min(zeroX, toX(p.speed)), spY + 2, Math.abs(toX(p.speed) - zeroX), 6);
+    ctx.fillStyle = '#d9faff';
+    ctx.fillRect(zeroX - 1, spY - 3, 2, 16);
+    // Lever setting
+    const leverX = toX(p.throttle * (p.throttle >= 0 ? FLIGHT.maxForward : FLIGHT.maxReverse));
+    ctx.fillRect(leverX - 1.5, spY - 2, 3, 14);
 
     // Boost energy bar
     ctx.strokeStyle = 'rgba(77, 255, 145, 0.35)';
@@ -1056,6 +1159,29 @@ export class VectorRenderer {
       ctx.closePath();
       ctx.stroke();
     }
+
+    // --- RIGHT EDGE: ALTITUDE WITHIN THE FLIGHT CORRIDOR ---
+    const altX = w - 34;
+    const altTop = h * 0.38;
+    const altH = h * 0.24;
+    const altN = clamp(p.pos.y / FLIGHT.altitudeLimit, -1, 1);
+    const altY = altTop + (altH * (1 - altN)) / 2;
+    ctx.strokeStyle = 'rgba(56, 242, 255, 0.4)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(altX, altTop); ctx.lineTo(altX, altTop + altH);
+    for (const t of [0, 0.5, 1]) {
+      ctx.moveTo(altX - 6, altTop + altH * t); ctx.lineTo(altX + 6, altTop + altH * t);
+    }
+    ctx.stroke();
+    ctx.fillStyle = Math.abs(altN) > 0.9 ? '#ffbe3b' : '#38f2ff';
+    ctx.beginPath();
+    ctx.moveTo(altX - 3, altY); ctx.lineTo(altX - 13, altY - 5); ctx.lineTo(altX - 13, altY + 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.font = '700 10px Consolas, monospace';
+    ctx.fillText('ALT', altX, altTop - 9);
 
     // --- CENTER ANNOUNCEMENT BANNER ---
     if (game.banner.timer > 0) {

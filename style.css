@@ -180,7 +180,7 @@ body.crt-off #crt-overlay {
 .control-card ul {
   list-style: none;
   display: grid;
-  gap: 6px;
+  gap: 4px;
   font-size: 12px;
   color: #c9eef7;
 }
@@ -319,4 +319,24 @@ body.crt-off #crt-overlay {
 
 .hidden {
   display: none !important;
+}
+
+/* Pause screen: controls list plus a compact button grid, so it all fits without scrolling */
+#screen-pause .controls-grid {
+  margin-bottom: 0;
+}
+
+#screen-pause .pause-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+
+#screen-pause .vector-btn {
+  font-size: 12px;
+  padding: 10px 12px;
+  letter-spacing: 0.12em;
+}
+
+#btn-resume {
+  grid-column: 1 / -1;
 }

@@ -15,35 +15,45 @@
   <!-- Title / Start Overlay -->
   <div id="screen-title" class="overlay visible">
     <div class="arcade-frame">
-      <div class="eyebrow">SECTOR 01 // 3D VECTOR COMBAT</div>
+      <div class="eyebrow">3D VECTOR COMBAT</div>
       <h1 class="vector-title">VECTOR<br />STARSHIP</h1>
-      <p class="subtitle">ENGAGE RETRO UFO SQUADRONS &amp; DESTROY THE ALIEN STARBASE</p>
+      <p class="subtitle">CLEAR THE ALIEN FLEET &amp; DESTROY THE KILLER STATION</p>
 
       <div class="controls-grid">
         <div class="control-card">
           <h3>MOUSE + KEYBOARD</h3>
           <ul>
             <li><span>MOUSE</span> Steer Pitch &amp; Yaw</li>
-            <li><span>W / S</span> Accelerate / Slow Down</li>
+            <li><span>W / S</span> Forward / Reverse Thrust</li>
+            <li><span>X</span> All Stop</li>
+            <li><span>R</span> Level Nose</li>
             <li><span>LMB / CTRL</span> Fire Lasers</li>
             <li><span>RMB / F</span> Launch Homing Missile</li>
             <li><span>T / TAB</span> Missile Lock / Cycle Target</li>
             <li><span>SPACE</span> Deploy Repair Drone</li>
-            <li><span>SHIFT</span> Afterburner &nbsp;·&nbsp; <span>A / D</span> Roll</li>
-            <li><span>V</span> Camera &nbsp;·&nbsp; <span>C</span> Invert &nbsp;·&nbsp; <span>ESC</span> Pause</li>
+            <li><span>SHIFT</span> Afterburner</li>
+            <li><span>A / D</span> Sidestep</li>
+            <li><span>V</span> Switch Camera</li>
+            <li><span>C</span> Invert Pitch</li>
+            <li><span>ESC</span> Pause</li>
           </ul>
         </div>
         <div class="control-card">
           <h3>XBOX CONTROLLER</h3>
           <ul>
             <li><span>LEFT STICK</span> Pitch &amp; Yaw</li>
-            <li><span>D-PAD UP/DN</span> Accelerate / Slow Down</li>
+            <li><span>D-PAD UP/DN</span> Forward / Reverse Thrust</li>
+            <li><span>LT</span> Reverse Thruster</li>
+            <li><span>D-LEFT</span> Level Nose</li>
             <li><span>RT</span> Fire Lasers</li>
             <li><span>RB / A</span> Launch Homing Missile</li>
             <li><span>X</span> Missile Lock / Cycle Target</li>
             <li><span>D-RIGHT / VIEW</span> Deploy Repair Drone</li>
-            <li><span>LB / LT</span> Boost / Brake &nbsp;·&nbsp; <span>R-STICK</span> Roll</li>
-            <li><span>Y</span> Camera &nbsp;·&nbsp; <span>B</span> Invert &nbsp;·&nbsp; <span>START</span> Pause</li>
+            <li><span>LB</span> Afterburner</li>
+            <li><span>R-STICK</span> Sidestep</li>
+            <li><span>Y</span> Switch Camera</li>
+            <li><span>B</span> Invert Pitch</li>
+            <li><span>START</span> Pause</li>
           </ul>
         </div>
       </div>
@@ -67,8 +77,9 @@
 
   <!-- Pause Overlay -->
   <div id="screen-pause" class="overlay">
-    <div class="arcade-frame compact">
+    <div class="arcade-frame">
       <h2 class="vector-heading">MISSION PAUSED</h2>
+      <div id="pause-controls"></div>
       <div class="pause-actions">
         <button id="btn-resume" class="vector-btn primary">RESUME</button>
         <button id="btn-pause-cam" class="vector-btn">CAMERA: COCKPIT</button>
@@ -76,7 +87,7 @@
         <button id="btn-pause-crt" class="vector-btn">CRT FX: ON</button>
         <button id="btn-pause-mute" class="vector-btn">AUDIO: ON</button>
         <button id="btn-pause-fs" class="vector-btn hidden">TOGGLE FULLSCREEN [F11]</button>
-        <button id="btn-restart" class="vector-btn danger">RESTART SECTOR</button>
+        <button id="btn-restart" class="vector-btn danger">RESTART LEVEL</button>
         <button id="btn-pause-quit" class="vector-btn danger hidden">QUIT TO DESKTOP</button>
       </div>
     </div>
@@ -98,8 +109,8 @@
           <div id="stat-kills" class="stat-val">0</div>
         </div>
         <div class="stat-box">
-          <div class="stat-label">SECTOR REACHED</div>
-          <div id="stat-sector" class="stat-val">01</div>
+          <div class="stat-label">LEVEL REACHED</div>
+          <div id="stat-level" class="stat-val">01</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">HIGH SCORE</div>
@@ -107,7 +118,7 @@
         </div>
       </div>
       <div class="pause-actions">
-        <button id="btn-next-sector" class="vector-btn primary hidden">NEXT SECTOR</button>
+        <button id="btn-next-level" class="vector-btn primary hidden">NEXT LEVEL</button>
         <button id="btn-retry" class="vector-btn primary">PLAY AGAIN</button>
         <button id="btn-menu" class="vector-btn">MAIN MENU</button>
       </div>

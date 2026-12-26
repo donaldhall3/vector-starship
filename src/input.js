@@ -8,6 +8,8 @@ function applyDeadzone(val, dz = 0.14) {
   return sign * mag * mag * 0.65 + sign * mag * 0.35; // smooth precision curve
 }
 
+const THROTTLE_RATE = 1.1; // lever travel per second while thrust is held
+
 export class InputManager {
   constructor(canvas) {
     this.canvas = canvas;
@@ -30,6 +32,7 @@ export class InputManager {
       toggleCamera: false,
       togglePause: false,
       toggleInvert: false,
+      allStop: false,
       confirm: false,
     };
 
@@ -46,6 +49,7 @@ export class InputManager {
         if (e.code === 'KeyF' || e.code === 'KeyM') this.actions.fireMissile = true;
         if (e.code === 'Space') this.actions.deployDrone = true;
         if (e.code === 'KeyT' || e.code === 'Tab') this.actions.cycleTarget = true;
+        if (e.code === 'KeyX') this.actions.allStop = true;
         if (e.code === 'KeyV') this.actions.toggleCamera = true;
         if (e.code === 'Escape' || e.code === 'KeyP') this.actions.togglePause = true;
         if (e.code === 'KeyC') this.actions.toggleInvert = true;
@@ -162,7 +166,7 @@ export class InputManager {
       this.keys.has('ControlLeft') ||
       this.keys.has('ControlRight');
     let boost = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    let brake = false;
+    let reverse = 0; // analog reverse thruster, 0..1
     let autoLevel = this.keys.has('KeyR');
 
     // Keyboard pitch/yaw (Arrow keys)
@@ -175,9 +179,9 @@ export class InputManager {
     if (this.keys.has('KeyA') || this.keys.has('KeyQ')) roll -= 1;
     if (this.keys.has('KeyD') || this.keys.has('KeyE')) roll += 1;
 
-    // W = Accelerate, S = Slow Down (+ Mouse Wheel)
-    if (this.keys.has('KeyW')) throttleDelta += 0.75 * dt;
-    if (this.keys.has('KeyS')) throttleDelta -= 0.75 * dt;
+    // W = Forward thrust, S = Brake then reverse thrust (+ Mouse Wheel)
+    if (this.keys.has('KeyW')) throttleDelta += THROTTLE_RATE * dt;
+    if (this.keys.has('KeyS')) throttleDelta -= THROTTLE_RATE * dt;
     if (this.wheelDelta !== 0) {
       throttleDelta += this.wheelDelta * 0.08;
       this.wheelDelta = 0;
@@ -224,13 +228,13 @@ export class InputManager {
       if (Math.abs(rx) > 0.01) roll = rx;
 
       // Throttle: Right Stick Y or D-Pad Up/Down
-      if (Math.abs(ry) > 0.01) throttleDelta += -ry * 0.75 * dt;
-      if (btn(12)) throttleDelta += 0.75 * dt; // D-Pad Up (Accelerate)
-      if (btn(13)) throttleDelta -= 0.75 * dt; // D-Pad Down (Slow down)
+      if (Math.abs(ry) > 0.01) throttleDelta += -ry * THROTTLE_RATE * dt;
+      if (btn(12)) throttleDelta += THROTTLE_RATE * dt; // D-Pad Up (Forward)
+      if (btn(13)) throttleDelta -= THROTTLE_RATE * dt; // D-Pad Down (Brake / Reverse)
 
       // Triggers & Bumpers
       if (btnVal(7) > 0.2) fireLaser = true; // RT
-      if (btnVal(6) > 0.2) brake = true;     // LT
+      if (btnVal(6) > 0.12) reverse = btnVal(6); // LT
       if (btn(4)) boost = true;              // LB
 
       // Edge-triggered Xbox buttons
@@ -268,7 +272,7 @@ export class InputManager {
       throttleDelta,
       fireLaser,
       boost,
-      brake,
+      reverse,
       autoLevel,
       fireMissile: this.actions.fireMissile,
       deployDrone: this.actions.deployDrone,
@@ -276,6 +280,7 @@ export class InputManager {
       toggleCamera: this.actions.toggleCamera,
       togglePause: this.actions.togglePause,
       toggleInvert: this.actions.toggleInvert,
+      allStop: this.actions.allStop,
       confirm: this.actions.confirm,
       mouseNorm: { x: this.mouseNorm.x, y: this.mouseNorm.y },
       activeDevice: this.activeDevice,
@@ -288,6 +293,7 @@ export class InputManager {
     this.actions.toggleCamera = false;
     this.actions.togglePause = false;
     this.actions.toggleInvert = false;
+    this.actions.allStop = false;
     this.actions.confirm = false;
 
     return frameState;

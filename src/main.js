@@ -36,13 +36,16 @@ const endTitle = document.getElementById('end-title');
 const endSubtitle = document.getElementById('end-subtitle');
 const statScore = document.getElementById('stat-score');
 const statKills = document.getElementById('stat-kills');
-const statSector = document.getElementById('stat-sector');
+const statLevel = document.getElementById('stat-level');
 const statHigh = document.getElementById('stat-high');
-const btnNextSector = document.getElementById('btn-next-sector');
+const btnNextLevel = document.getElementById('btn-next-level');
 const btnRetry = document.getElementById('btn-retry');
 const btnMenu = document.getElementById('btn-menu');
 
 let crtEnabled = true;
+
+// The pause screen shows the same controls list as the title screen
+document.getElementById('pause-controls').append(screenTitle.querySelector('.controls-grid').cloneNode(true));
 
 const game = new VectorStarshipGame(input, audio, {
   onStateChange: (state) => syncScreens(state),
@@ -72,26 +75,28 @@ function syncScreens(state) {
   screenPause.classList.toggle('visible', state === 'PAUSED');
   screenEnd.classList.toggle('visible', state === 'VICTORY' || state === 'GAME_OVER');
   document.body.classList.toggle('playing', state === 'PLAYING');
+  // Otherwise Enter would re-press a button on the now-hidden overlay
+  if (document.activeElement) document.activeElement.blur();
 
   if (state === 'VICTORY' || state === 'GAME_OVER') {
     const won = state === 'VICTORY';
     endEyebrow.textContent = won
-      ? `SECTOR ${String(game.sector).padStart(2, '0')} LIBERATED`
-      : 'MAYDAY // SHIP LOST';
-    endTitle.textContent = won ? 'STARBASE DESTROYED' : 'SHIELDS DEPLETED';
+      ? `LEVEL ${String(game.level).padStart(2, '0')} CLEARED`
+      : 'MAYDAY // HULL BREACH';
+    endTitle.textContent = won ? 'KILLER STATION DESTROYED' : 'SHIP DESTROYED';
     endTitle.classList.toggle('victory', won);
     endTitle.classList.toggle('defeat', !won);
     endSubtitle.textContent = won
-      ? 'THE ALIEN STARBASE HAS BEEN OBLITERATED. READY FOR NEXT SECTOR?'
-      : 'YOUR VECTOR STARSHIP WAS OVERWHELMED BY ALIEN FORCES.';
+      ? `LEVEL ${game.level + 1} BRINGS A LARGER FLEET AND A TOUGHER STATION.`
+      : 'THE ALIENS TOOK TOO MUCH OUT OF YOUR HULL. RESTART THE LEVEL WITH A FRESH SHIP.';
 
     statScore.textContent = String(game.score).padStart(6, '0');
     statKills.textContent = String(game.kills);
-    statSector.textContent = String(game.sector).padStart(2, '0');
+    statLevel.textContent = String(game.level).padStart(2, '0');
     statHigh.textContent = String(game.highScore).padStart(6, '0');
 
-    btnNextSector.classList.toggle('hidden', !won);
-    btnRetry.textContent = won ? 'RESTART SECTOR 01' : 'PLAY AGAIN';
+    btnNextLevel.classList.toggle('hidden', !won);
+    btnRetry.textContent = won ? 'NEW GAME' : `RESTART LEVEL ${String(game.level).padStart(2, '0')}`;
   }
   syncButtons();
 }
@@ -149,16 +154,17 @@ btnPauseCam.addEventListener('click', () => {
 });
 btnRestart.addEventListener('click', () => {
   audio.playUiBlip(920);
-  game.startNewGame(game.sector, false);
+  game.restartLevel();
 });
 
-btnNextSector.addEventListener('click', () => {
+btnNextLevel.addEventListener('click', () => {
   audio.playUiBlip(1120);
-  game.startNewGame(game.sector + 1, true);
+  game.startNewGame(game.level + 1, true);
 });
 btnRetry.addEventListener('click', () => {
   audio.playUiBlip(960);
-  game.startNewGame(1, false);
+  if (game.state === 'GAME_OVER') game.restartLevel();
+  else game.startNewGame(1, false);
 });
 btnMenu.addEventListener('click', () => {
   audio.playUiBlip(540);
